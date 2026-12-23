@@ -53,6 +53,10 @@ jobs:
           java-version: "21"
 
       - name: Android SDK (platform-tools, platform 34, build-tools)
+        # 23 Des 2026: packages diatur eksplisit TANPA "tools" (paket legacy, dihapus Google dari repository SDK
+        # 15 Sep 2026 -- default action@v3 "tools platform-tools" selalu gagal exit 1, android-actions/setup-android#537).
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
         uses: android-actions/setup-android@v3
 
       - name: Pasang NDK ${{ env.NDK_VERSION }}
