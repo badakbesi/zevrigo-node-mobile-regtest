@@ -4,8 +4,8 @@
 # keputusan pencipta 22 Des 2026: build-only artifact dulu, rilis publik menyusul lewat skrip manual seperti app lain
 # kalau sudah waktunya).
 #
-# Belum ditandatangani (keystore rilis belum dibuat): APK debug-signed saja untuk sekarang, sama pola catatan
-# "Belum ditandatangani" di rilis-wallet.yml.
+# 23 Des 2026 (pencipta): profil debug dihapus dari workflow ini -- HANYA release. Belum ditandatangani dengan
+# kunci rilis resmi (keystore rilis belum dibuat): APK release TANPA tanda tangan kunci rilis untuk sekarang.
 #
 # zevrigo_lab (AGENDA P3): sementara crate inti lewat path `../zevrigo`, jadi repo inti di-checkout di sebelah repo
 # ini (folder `zevrigo`). ZEVRIGO_CORE_REF dikunci ke commit tertentu untuk build yang bisa diulang; ganti saat perlu.
@@ -14,13 +14,6 @@ name: Build Android
 
 on:
   workflow_dispatch:
-    inputs:
-      profil:
-        description: "Profil build"
-        required: true
-        default: "debug"
-        type: choice
-        options: ["debug", "release"]
 
 permissions:
   contents: read
@@ -86,13 +79,8 @@ jobs:
       - name: Inisialisasi proyek Android (gen/android tidak ikut git, lihat .gitignore)
         run: npm run tauri -- android init
 
-      - name: Build APK (${{ inputs.profil }})
-        run: |
-          if [ "${{ inputs.profil }}" = "release" ]; then
-            npm run tauri -- android build
-          else
-            npm run tauri -- android build --debug
-          fi
+      - name: Build APK (release)
+        run: npm run tauri -- android build
 
       - name: Kumpulkan hasil
         id: hasil
@@ -106,7 +94,7 @@ jobs:
       - name: Artefak
         uses: actions/upload-artifact@v4
         with:
-          name: zevrigo-node-mobile-regtest-${{ inputs.profil }}-${{ github.sha }}
+          name: zevrigo-node-mobile-regtest-release-${{ github.sha }}
           path: zevrigo-node-mobile/rilis/
           retention-days: 30
           if-no-files-found: error
