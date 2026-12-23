@@ -1,0 +1,82 @@
+# Aplikasi Zevrigo Node Mobile Regtest (RENCANA_NODE_MOBILE.md, Des 2026): node dan penambang jalan LANGSUNG di
+# CPU HP Android sendiri, lewat crate `mesin-mobile` (library, dipanggil FFI oleh Tauri -- BUKAN sidecar proses
+# terpisah seperti zevrigo-node-desktop-regtest, karena Android tidak mendukung sidecar biner eksternal dengan
+# baik, lihat Q335). Berbeda dari zevrigo-node-vps-remote-regtest (Android juga, tapi HANYA kendali SSH jarak jauh
+# VPS, tidak pernah menambang di HP sendiri) -- 3 aplikasi independen per mode, konsisten AGENDA A16.
+[package]
+name = "zevrigo-node-mobile"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.0"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Zevrigo Node Mobile Regtest: node dan penambang regtest langsung di CPU HP Android (Tauri 2, FFI lewat mesin-mobile)"
+
+[lib]
+name = "zevrigo_node_mobile_lib"
+path = "src/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "zevrigo-node-mobile"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+tauri-plugin-opener.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Node + penambang sebagai library (RENCANA_NODE_MOBILE.md): crate di ../mesin-mobile (sebelah repo app ini, bukan
+# disalin mandiri -- sama seperti zevrigo-node-vps-remote-regtest mereferensikan langsung ../../zevrigo/crates/*).
+# 22 Des 2026: dipindah ke DALAM repo ini (../mesin-mobile, bukan lagi ../../mesin-mobile) supaya CI cukup checkout
+# satu repo untuk app ini (repo inti zevrigo tetap di luar, lihat [patch.crates-io] di bawah).
+mesin-mobile = { path = "../mesin-mobile" }
+
+# 23 Des 2026: sertifikat HTTPS (gerbang RPC publik regtest, dipanggil mesin-mobile::Rpc) diperiksa terhadap daftar
+# akar sistem Android lewat rustls-platform-verifier, yang WAJIB disiapkan dengan konteks Android saat aplikasi
+# mulai (lihat init_android_tls di lib.rs) -- pola sama persis zevrigo-wallet-regtest (TSK-M58). Tanpa ini, setiap
+# utas yang mencoba HTTPS panic "Expect rustls-platform-verifier to be initialized" (ditemukan di logcat 23 Des).
+[target.'cfg(target_os = "android")'.dependencies]
+rustls-platform-verifier = { version = "=0.5.3", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "warn"
+dbg_macro = "deny"
+float_arithmetic = "deny"
+float_cmp = "deny"
+float_cmp_const = "deny"
+lossy_float_literal = "deny"
+cast_precision_loss = "deny"
+imprecise_flops = "deny"
+suboptimal_flops = "deny"
+
+[workspace]
+resolver = "3"
+
+# DEC-01 (Konsep Bagian 5.10 dan L5): workspace ini TERPISAH dari zevrigo-regtest/zevrigo, jadi [patch.crates-io]
+# milik workspace itu TIDAK ikut terbawa ke sini -- tanpa baris ini, randomx-rs akan diam-diam dibangun dari
+# crates.io asli (tanpa tambalan Android di vendor/randomx-rs/build.rs, DAN dengan salt Argon2 RandomX asli,
+# bukan salt khusus Zevrigo "RandomZVRG\x01" -- ditemukan 21 Des 2026 saat build Android pertama gagal dengan
+# galat cmake yang sama persis seperti sebelum ditambal, meski build.rs vendor sudah benar).
+[patch.crates-io]
+randomx-rs = { path = "../../zevrigo/vendor/randomx-rs" }
+
+[profile.dev.package.randomx-rs]
+opt-level = 3
+
+[workspace.dependencies]
+tauri = { version = "=2.12.3" }
+tauri-build = { version = "=2.7.2" }
+tauri-plugin-opener = { version = "=2.7.3" }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }

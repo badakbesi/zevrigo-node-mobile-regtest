@@ -1,0 +1,33 @@
+{
+  "name": "zevrigo-node-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zevrigo Node Mobile Regtest: aplikasi Android yang menambang langsung di CPU HP sendiri (RENCANA_NODE_MOBILE.md). Berbeda dari zevrigo-node-vps-remote (kendali jarak jauh VPS lewat SSH) dan zevrigo-node-desktop (sidecar proses terpisah di PC). Backend Tauri di src-tauri memanggil crate `mesin-mobile` langsung lewat FFI (bukan sidecar).",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "check": "npm run typecheck && vite build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.3",
+    "lucide-react": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "@tauri-apps/cli": "2.12.2",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.2.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2",
+    "vite": "8.3.6"
+  }
+}

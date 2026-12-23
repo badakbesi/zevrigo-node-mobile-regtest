@@ -1,0 +1,112 @@
+# Build APK Android app mobile di runner GitHub (RENCANA_NODE_MOBILE.md, 22 Des 2026) -- menghindari semua masalah
+# lingkungan lokal (WSL tanpa KVM, Node Windows-vs-Linux, JDK/NDK manual) yang terbukti merepotkan di PC pencipta.
+# Dipicu MANUAL dulu (workflow_dispatch) -- belum otomatis per push/tag, dan belum membuat Rilis GitHub (sesuai
+# keputusan pencipta 22 Des 2026: build-only artifact dulu, rilis publik menyusul lewat skrip manual seperti app lain
+# kalau sudah waktunya).
+#
+# Belum ditandatangani (keystore rilis belum dibuat): APK debug-signed saja untuk sekarang, sama pola catatan
+# "Belum ditandatangani" di rilis-wallet.yml.
+#
+# zevrigo_lab (AGENDA P3): sementara crate inti lewat path `../zevrigo`, jadi repo inti di-checkout di sebelah repo
+# ini (folder `zevrigo`). ZEVRIGO_CORE_REF dikunci ke commit tertentu untuk build yang bisa diulang; ganti saat perlu.
+
+name: Build Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      profil:
+        description: "Profil build"
+        required: true
+        default: "debug"
+        type: choice
+        options: ["debug", "release"]
+
+permissions:
+  contents: read
+
+env:
+  ZEVRIGO_CORE_REF: main
+  # NDK sama persis dengan yang terbukti bekerja (lihat vendor/randomx-rs/build.rs dan PELAJARAN_SKRIP_QUICK.md #6).
+  NDK_VERSION: "30.0.16248370"
+
+jobs:
+  android:
+    name: APK Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: zevrigo-node-mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: zevrigo-node-mobile
+          persist-credentials: false
+
+      - name: Checkout repo inti (crate zevrigo-*)
+        uses: actions/checkout@v4
+        with:
+          repository: badakbesi/zevrigo
+          ref: ${{ env.ZEVRIGO_CORE_REF }}
+          path: zevrigo
+          persist-credentials: false
+
+      - name: Java (Temurin 21)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Android SDK (platform-tools, platform 34, build-tools)
+        uses: android-actions/setup-android@v3
+
+      - name: Pasang NDK ${{ env.NDK_VERSION }}
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;${{ env.NDK_VERSION }}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
+
+      - name: Toolchain Rust (rust-toolchain.toml) + target Android
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          rustc --version
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Paket npm (package-lock.json, tanpa skrip pasang)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Inisialisasi proyek Android (gen/android tidak ikut git, lihat .gitignore)
+        run: npm run tauri -- android init
+
+      - name: Build APK (${{ inputs.profil }})
+        run: |
+          if [ "${{ inputs.profil }}" = "release" ]; then
+            npm run tauri -- android build
+          else
+            npm run tauri -- android build --debug
+          fi
+
+      - name: Kumpulkan hasil
+        id: hasil
+        run: |
+          mkdir -p rilis
+          find src-tauri/gen/android/app/build/outputs -name '*.apk' -o -name '*.aab' | while read -r f; do
+            cp "$f" rilis/
+          done
+          ls -la rilis
+
+      - name: Artefak
+        uses: actions/upload-artifact@v4
+        with:
+          name: zevrigo-node-mobile-regtest-${{ inputs.profil }}-${{ github.sha }}
+          path: zevrigo-node-mobile/rilis/
+          retention-days: 30
+          if-no-files-found: error
