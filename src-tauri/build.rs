@@ -58,6 +58,16 @@ fn salin_libcxx_shared() {
         );
         return;
     }
+    // 24 Des 2026: `tauri android build` membuat `jniLibs/<abi>/libc++_shared.so` sebagai symlink ke berkas
+    // NDK yang SAMA dengan `sumber`. `fs::copy` ke symlink itu memotong berkas sumber menjadi 0 byte, lalu
+    // APK rilis mengemas pustaka 0 byte dan crash saat dibuka di HP maupun BlueStacks. Tolak sumber yang
+    // bukan ELF/0 byte supaya NDK yang rusak tidak pernah diam-diam masuk ke APK.
+    if !elf_sah(&sumber) {
+        panic!(
+            "libc++_shared.so tidak sah (0 byte atau bukan ELF) di {} -- perbaiki/pasang ulang NDK sebelum build Android",
+            sumber.display()
+        );
+    }
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
     let tujuan_folder = manifest_dir.join("gen/android/app/src/main/jniLibs").join(abi);
     if let Err(error) = fs::create_dir_all(&tujuan_folder) {
@@ -65,9 +75,64 @@ fn salin_libcxx_shared() {
         return;
     }
     let tujuan = tujuan_folder.join("libc++_shared.so");
-    if let Err(error) = fs::copy(&sumber, &tujuan) {
-        println!("cargo:warning=gagal menyalin libc++_shared.so ke {}: {error}", tujuan.display());
-    } else {
-        println!("cargo:warning=libc++_shared.so disalin ke {}", tujuan.display());
+    if tujuan.exists() && sama_file(&sumber, &tujuan) {
+        println!(
+            "cargo:warning=libc++_shared.so sudah tertaut ke NDK yang sama di {} (tidak disalin)",
+            tujuan.display()
+        );
+        return;
+    }
+    let sementara = tujuan.with_extension("so.sementara");
+    if let Err(error) = fs::copy(&sumber, &sementara) {
+        println!(
+            "cargo:warning=gagal menyalin libc++_shared.so ke {}: {error}",
+            sementara.display()
+        );
+        return;
+    }
+    if !elf_sah(&sementara) {
+        let _ = fs::remove_file(&sementara);
+        panic!(
+            "salinan libc++_shared.so di {} rusak/0 byte -- APK tidak layak dirilis",
+            sementara.display()
+        );
+    }
+    if let Err(error) = fs::rename(&sementara, &tujuan) {
+        let _ = fs::remove_file(&sementara);
+        println!(
+            "cargo:warning=gagal memindahkan libc++_shared.so ke {}: {error}",
+            tujuan.display()
+        );
+        return;
+    }
+    println!(
+        "cargo:warning=libc++_shared.so disalin ({}) ke {}",
+        fs::metadata(&tujuan).map(|m| m.len()).unwrap_or_default(),
+        tujuan.display()
+    );
+}
+
+/// Benar hanya bila `path` adalah berkas ELF tidak kosong (minimal magic 4 byte).
+fn elf_sah(path: &std::path::Path) -> bool {
+    use std::io::Read as _;
+
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if meta.len() < 4 {
+        return false;
+    }
+    let Ok(mut berkas) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0_u8; 4];
+    berkas.read_exact(&mut magic).is_ok() && magic == [0x7f, b'E', b'L', b'F']
+}
+
+/// Benar bila dua path merujuk ke berkas/inode yang sama (termasuk lewat symlink).
+fn sama_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
     }
 }
