@@ -83,6 +83,17 @@ jobs:
       - name: Inisialisasi proyek Android (gen/android tidak ikut git, lihat .gitignore)
         run: npm run tauri -- android init
 
+      - name: Salin ikon Z resmi ke proyek Android
+        # 24 Des 2026 (ditemukan dari laporan pencipta: APK CI memakai logo lama/placeholder, bukan logo Z):
+        # `tauri android init` membuat proyek Android dari TEMPLATE bawaan Tauri dengan ikon placeholder sendiri,
+        # TIDAK otomatis mengambil dari src-tauri/icons/android/ (itu hanya folder cache hasil `tauri icon`,
+        # dipakai manual sebelumnya via robocopy lokal di PC pencipta -- langkah itu tidak pernah masuk CI).
+        # icons/android/mipmap-*/ sudah persis struktur res/mipmap-*/, jadi cukup disalin timpa.
+        run: |
+          cp -rv src-tauri/icons/android/mipmap-* src-tauri/gen/android/app/src/main/res/
+          echo "Ikon disalin. Verifikasi salah satu file (ic_launcher.png mipmap-xxxhdpi):"
+          ls -la src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/
+
       - name: Build APK (release)
         run: npm run tauri -- android build
 
